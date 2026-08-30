@@ -159,7 +159,7 @@ const loadModeratorData = async () => {
   ]
 
   if (isBotModerator.value) {
-    promises.push(loadCommands(), loadShoutouts(), loadQuotes(), loadColours(), loadSpotifySettings())
+    promises.push(loadCommands(), loadShoutouts(), loadQuotes(), loadSpotifySettings())
   }
 
   if (isSuperAdmin.value) {
@@ -169,38 +169,39 @@ const loadModeratorData = async () => {
   await Promise.all(promises)
 }
 
-const loadColours = async () => {
+const loadColours = async (searchTerm) => {
+  if (!searchTerm || !searchTerm.trim()) return
   loadingColours.value = true
   try {
-    const response = await fetch('https://maddeth.com/api/colours', {
-      headers: { 'Authorization': `Bearer ${props.session.access_token}` }
+    const response = await fetch('https://maddeth.com/api/colours/search', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${props.session.access_token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ colour: searchTerm.trim() })
     })
     if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`)
     const data = await response.json()
     colours.value = data || []
   } catch (err) {
-    error.value = `Failed to load colours: ${err.message}`
+    error.value = `Failed to search colours: ${err.message}`
   } finally {
     loadingColours.value = false
   }
 }
 
-const filteredColours = () => {
-  if (!coloursSearch.value) return colours.value
-  const q = coloursSearch.value.toLowerCase()
-  return colours.value.filter(c =>
-    (c.colourname || '').toLowerCase().includes(q) ||
-    (c.hex_value || '').toLowerCase().includes(q)
-  )
-}
-
 const searchColours = () => {
-  coloursSearch.value = coloursSearchInput.value.trim()
+  const term = coloursSearchInput.value.trim()
+  if (!term) return
+  coloursSearch.value = term
+  loadColours(term)
 }
 
 const clearColoursSearch = () => {
   coloursSearchInput.value = ''
   coloursSearch.value = ''
+  colours.value = []
 }
 
 const editColour = (colour) => {
@@ -243,7 +244,7 @@ const saveColour = async () => {
       throw new Error(errorData.message || errorData.error || `HTTP error! status: ${response.status}`)
     }
 
-    await loadColours()
+    await loadColours(coloursSearch.value)
     resetColourForm()
     error.value = null
   } catch (err) {
@@ -262,7 +263,7 @@ const deleteColour = async (colourId) => {
       const errorData = await response.json()
       throw new Error(errorData.message || errorData.error || `HTTP error! status: ${response.status}`)
     }
-    await loadColours()
+    await loadColours(coloursSearch.value)
   } catch (err) {
     error.value = `Failed to delete colour: ${err.message}`
   }
@@ -1833,8 +1834,8 @@ const resetQuoteForm = () => {
 
               <!-- Colours List -->
               <div v-if="loadingColours" class="loading">Loading colours...</div>
-              <div v-else-if="filteredColours().length > 0" class="colours-admin-list">
-                <div v-for="colour in filteredColours()" :key="colour.id" class="colour-admin-card">
+              <div v-else-if="colours.length > 0" class="colours-admin-list">
+                <div v-for="colour in colours" :key="colour.id" class="colour-admin-card">
                   <div class="colour-admin-swatch" :style="{ backgroundColor: '#' + colour.hex_value }"></div>
                   <div class="colour-admin-info">
                     <div class="colour-admin-name">{{ colour.colourname }}</div>
@@ -1848,7 +1849,8 @@ const resetQuoteForm = () => {
                 </div>
               </div>
               <div v-else class="no-commands">
-                <p>No colours found{{ coloursSearch ? ' matching your search' : '' }}.</p>
+                <p v-if="coloursSearch">No colours found matching "{{ coloursSearch }}".</p>
+                <p v-else>🔍 Search for a colour by name to edit or delete it.</p>
               </div>
             </div>
           </div>
