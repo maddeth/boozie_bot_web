@@ -105,6 +105,15 @@ const spotifySettings = ref({ songRequestsEnabled: true, overlayEnabled: true })
 const loadingSpotify = ref(false)
 const spotifyError = ref('')
 
+// Colours State
+const colours = ref([])
+const loadingColours = ref(false)
+const coloursSearch = ref('')
+const coloursSearchInput = ref('')
+const editingColour = ref(null)
+const colourForm = ref({ colour: '', hex: '' })
+const showColourForm = ref(false)
+
 onMounted(async () => {
   await loadUserRole()
   if (isModerator.value) {
@@ -123,6 +132,7 @@ const setupTabs = () => {
       { id: 'commands', label: 'Commands', icon: '🤖' },
       { id: 'shoutouts', label: 'Auto-Shoutouts', icon: '📢' },
       { id: 'quotes', label: 'Quotes', icon: '💬' },
+      { id: 'colours', label: 'Colours', icon: '🎨' },
       { id: 'spotify', label: 'Spotify', icon: '🎵' }
     )
   }
@@ -149,7 +159,7 @@ const loadModeratorData = async () => {
   ]
 
   if (isBotModerator.value) {
-    promises.push(loadCommands(), loadShoutouts(), loadQuotes(), loadSpotifySettings())
+    promises.push(loadCommands(), loadShoutouts(), loadQuotes(), loadColours(), loadSpotifySettings())
   }
 
   if (isSuperAdmin.value) {
@@ -157,6 +167,105 @@ const loadModeratorData = async () => {
   }
 
   await Promise.all(promises)
+}
+
+const loadColours = async () => {
+  loadingColours.value = true
+  try {
+    const response = await fetch('https://maddeth.com/api/colours', {
+      headers: { 'Authorization': `Bearer ${props.session.access_token}` }
+    })
+    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`)
+    const data = await response.json()
+    colours.value = data || []
+  } catch (err) {
+    error.value = `Failed to load colours: ${err.message}`
+  } finally {
+    loadingColours.value = false
+  }
+}
+
+const filteredColours = () => {
+  if (!coloursSearch.value) return colours.value
+  const q = coloursSearch.value.toLowerCase()
+  return colours.value.filter(c =>
+    (c.colourname || '').toLowerCase().includes(q) ||
+    (c.hex_value || '').toLowerCase().includes(q)
+  )
+}
+
+const searchColours = () => {
+  coloursSearch.value = coloursSearchInput.value.trim()
+}
+
+const clearColoursSearch = () => {
+  coloursSearchInput.value = ''
+  coloursSearch.value = ''
+}
+
+const editColour = (colour) => {
+  editingColour.value = colour
+  colourForm.value = {
+    colour: colour.colourname || '',
+    hex: colour.hex_value || ''
+  }
+  showColourForm.value = true
+}
+
+const resetColourForm = () => {
+  showColourForm.value = false
+  editingColour.value = null
+  colourForm.value = { colour: '', hex: '' }
+}
+
+const saveColour = async () => {
+  try {
+    if (!colourForm.value.colour && !colourForm.value.hex) {
+      error.value = 'Provide a colour name or hex value to update'
+      return
+    }
+
+    const body = {}
+    if (colourForm.value.colour) body.colour = colourForm.value.colour
+    if (colourForm.value.hex) body.hex = colourForm.value.hex
+
+    const response = await fetch(`https://maddeth.com/api/colours/${editingColour.value.id}`, {
+      method: 'PUT',
+      headers: {
+        'Authorization': `Bearer ${props.session.access_token}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(body)
+    })
+
+    if (!response.ok) {
+      const errorData = await response.json()
+      throw new Error(errorData.message || errorData.error || `HTTP error! status: ${response.status}`)
+    }
+
+    await loadColours()
+    resetColourForm()
+    error.value = null
+  } catch (err) {
+    error.value = `Failed to update colour: ${err.message}`
+  }
+}
+
+const deleteColour = async (colourId) => {
+  if (!confirm('Are you sure you want to delete this colour?')) return
+  try {
+    const response = await fetch(`https://maddeth.com/api/colours/${colourId}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${props.session.access_token}` }
+    })
+    if (!response.ok) {
+      const errorData = await response.json()
+      throw new Error(errorData.message || errorData.error || `HTTP error! status: ${response.status}`)
+    }
+    await loadColours()
+  } catch (err) {
+    error.value = `Failed to delete colour: ${err.message}`
+  }
 }
 
 const loadSpotifySettings = async () => {
@@ -1667,6 +1776,83 @@ const resetQuoteForm = () => {
             </div>
           </div>
 
+          <!-- Colours Tab (Bot Moderator) -->
+          <div v-if="activeTab === 'colours' && isBotModerator" class="tab-panel">
+            <div class="content-section">
+              <div class="section-header">
+                <h2>🎨 Colour Management</h2>
+                <p class="section-description">Rename or delete colours in the database. Changes take effect immediately in chat.</p>
+              </div>
+
+              <!-- Search Bar -->
+              <div class="quote-search-bar">
+                <div class="quote-search-group">
+                  <input
+                    v-model="coloursSearchInput"
+                    type="text"
+                    placeholder="Search colours by name or hex..."
+                    class="form-input quote-search-input"
+                    @keyup.enter="searchColours"
+                  >
+                  <button @click="searchColours" class="button">Search</button>
+                  <button @click="clearColoursSearch" class="button secondary">Clear</button>
+                </div>
+              </div>
+
+              <!-- Edit Form -->
+              <div v-if="showColourForm" class="command-form">
+                <h3>Editing: {{ editingColour?.colourname }} (#{{ editingColour?.hex_value }})</h3>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="colourName">Colour Name</label>
+                    <input
+                      id="colourName"
+                      v-model="colourForm.colour"
+                      type="text"
+                      placeholder="Enter new colour name"
+                      class="form-input"
+                    >
+                  </div>
+                  <div class="form-group">
+                    <label for="colourHex">Hex Value</label>
+                    <input
+                      id="colourHex"
+                      v-model="colourForm.hex"
+                      type="text"
+                      placeholder="FF5722"
+                      class="form-input"
+                      maxlength="6"
+                    >
+                  </div>
+                </div>
+                <div class="form-actions">
+                  <button @click="saveColour" class="button">Save Changes</button>
+                  <button @click="resetColourForm" class="button secondary">Cancel</button>
+                </div>
+              </div>
+
+              <!-- Colours List -->
+              <div v-if="loadingColours" class="loading">Loading colours...</div>
+              <div v-else-if="filteredColours().length > 0" class="colours-admin-list">
+                <div v-for="colour in filteredColours()" :key="colour.id" class="colour-admin-card">
+                  <div class="colour-admin-swatch" :style="{ backgroundColor: '#' + colour.hex_value }"></div>
+                  <div class="colour-admin-info">
+                    <div class="colour-admin-name">{{ colour.colourname }}</div>
+                    <div class="colour-admin-hex">#{{ colour.hex_value }}</div>
+                    <div class="colour-admin-author">by {{ colour.username }}</div>
+                  </div>
+                  <div class="colour-admin-actions">
+                    <button @click="editColour(colour)" class="icon-button edit">✏️</button>
+                    <button @click="deleteColour(colour.id)" class="icon-button delete">🗑️</button>
+                  </div>
+                </div>
+              </div>
+              <div v-else class="no-commands">
+                <p>No colours found{{ coloursSearch ? ' matching your search' : '' }}.</p>
+              </div>
+            </div>
+          </div>
+
         </div>
       </div>
     </div>
@@ -2812,6 +2998,67 @@ const resetQuoteForm = () => {
     min-width: unset;
     flex: 1;
   }
+}
+
+
+/* Colours admin management */
+.colours-admin-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1rem;
+}
+
+.colour-admin-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: rgba(55, 65, 81, 0.6);
+  border: 1px solid rgba(75, 85, 99, 0.5);
+  border-radius: 8px;
+  padding: 1rem;
+  transition: all 0.2s ease;
+}
+
+.colour-admin-card:hover {
+  background: rgba(55, 65, 81, 0.8);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.colour-admin-swatch {
+  width: 50px;
+  height: 50px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+  flex-shrink: 0;
+}
+
+.colour-admin-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.colour-admin-name {
+  color: #f3f4f6;
+  font-size: 1rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.colour-admin-hex {
+  color: #10b981;
+  font-family: monospace;
+  font-size: 0.9rem;
+}
+
+.colour-admin-author {
+  color: #9ca3af;
+  font-size: 0.8rem;
+}
+
+.colour-admin-actions {
+  display: flex;
+  gap: 0.5rem;
 }
 
 </style>
