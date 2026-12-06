@@ -107,6 +107,13 @@ export default {
             msg.audioUrl, msg.gifUrl, msg.duration
           )
         }
+
+        if (msg.type == "entrance-sound") {
+          queueNotification(
+            `f50a ${msg.username} entered!`,
+            msg.audioUrl, null, msg.duration || 7000
+          )
+        }
       }
 
       socket.addEventListener('close', (event) => {
