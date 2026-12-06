@@ -290,6 +290,24 @@ watch(() => props.session, (newSession) => {
       <div v-else-if="loading" class="loading-state"><p>Loading...</p></div>
 
       <div v-else>
+        <!-- Egg count + Buy slot (always visible) -->
+        <div class="egg-bar">
+          <div v-if="eggCount !== null" class="egg-count">
+            <span class="egg-icon">🥚</span>
+            <span class="egg-amount">{{ eggCount.toLocaleString() }}</span>
+          </div>
+          <button
+            class="btn btn-primary buy-btn"
+            @click="buySlot"
+            :disabled="buyingSlot || eggCount === null || (eggCount < 2000)"
+          >
+            <span v-if="buyingSlot">Buying...</span>
+            <span v-else>🎫 Buy Slot (2,000 🥚)</span>
+          </button>
+        </div>
+        <div v-if="buySuccessMsg" class="alert alert-success" style="margin-top:0.5rem">{{ buySuccessMsg }}</div>
+        <div v-if="buyError" class="alert alert-error" style="margin-top:0.5rem">{{ buyError }}</div>
+
         <!-- Not unlocked (no slots purchased) -->
         <div v-if="!unlocked" class="not-unlocked-card">
           <div class="lock-icon">🔒</div>
@@ -304,24 +322,6 @@ watch(() => props.session, (newSession) => {
             <span class="status-icon">✅</span>
             <span>{{ slots }} slot{{ slots > 1 ? 's' : '' }} • {{ clips.length }} sound{{ clips.length !== 1 ? 's' : '' }} • {{ availableSlots }} available</span>
           </div>
-
-          <!-- Egg count + Buy slot -->
-          <div class="egg-bar">
-            <div v-if="eggCount !== null" class="egg-count">
-              <span class="egg-icon">🥚</span>
-              <span class="egg-amount">{{ eggCount.toLocaleString() }}</span>
-            </div>
-            <button
-              class="btn btn-primary buy-btn"
-              @click="buySlot"
-              :disabled="buyingSlot || eggCount === null || (eggCount < 2000)"
-            >
-              <span v-if="buyingSlot">Buying...</span>
-              <span v-else>🎫 Buy Slot (2,000 🥚)</span>
-            </button>
-          </div>
-          <div v-if="buySuccessMsg" class="alert alert-success" style="margin-top:0.5rem">{{ buySuccessMsg }}</div>
-          <div v-if="buyError" class="alert alert-error" style="margin-top:0.5rem">{{ buyError }}</div>
 
           <!-- Saved sounds -->
           <div v-if="clips.length > 0" class="clips-card">
@@ -380,38 +380,39 @@ watch(() => props.session, (newSession) => {
             <p>No available slots! Use <code>!buyentrance</code> in chat to buy more.</p>
           </div>
 
-          <!-- Moderator clip management -->
-          <div v-if="isModerator" class="mod-section">
-            <h3>🛡️ Moderator: Manage Entrance Sounds</h3>
-            <p class="form-hint">Remove offensive clips. User slots are preserved.</p>
-            <div v-if="modLoading" class="loading-state"><p>Loading...</p></div>
-            <div v-else-if="modError" class="validation-error">{{ modError }}</div>
-            <div v-else-if="modClips.length === 0" class="no-slots-card"><p>No clips to manage.</p></div>
-            <div v-else class="clips-list">
-              <div v-for="clip in modClips" :key="clip.id" class="clip-item mod-item">
-                <div class="clip-item-info">
-                  <span class="clip-item-user">{{ clip.username }}</span>
-                  <span class="clip-item-url">{{ clip.clipUrl }}</span>
-                  <span class="clip-item-duration">{{ (clip.durationMs / 1000).toFixed(1) }}s</span>
-                </div>
-                <div class="clip-item-actions">
-                  <button class="btn btn-small btn-secondary" @click="previewSound(clip.clipUrl)" :disabled="previewPlaying">{{ previewPlaying ? "⏳️" : "▶️" }}</button>
-                  <button class="btn btn-small btn-danger" @click="modRemoveClip(clip.twitchUserId, clip.username)" :disabled="modLoading">🗑️ Remove</button>
-                </div>
+        </div>
+
+        <!-- Moderator clip management (always visible to mods) -->
+        <div v-if="isModerator" class="mod-section">
+          <h3>🛡️ Moderator: Manage Entrance Sounds</h3>
+          <p class="form-hint">Remove offensive clips. User slots are preserved.</p>
+          <div v-if="modLoading" class="loading-state"><p>Loading...</p></div>
+          <div v-else-if="modError" class="validation-error">{{ modError }}</div>
+          <div v-else-if="modClips.length === 0" class="no-slots-card"><p>No clips to manage.</p></div>
+          <div v-else class="clips-list">
+            <div v-for="clip in modClips" :key="clip.id" class="clip-item mod-item">
+              <div class="clip-item-info">
+                <span class="clip-item-user">{{ clip.username }}</span>
+                <span class="clip-item-url">{{ clip.clipUrl }}</span>
+                <span class="clip-item-duration">{{ (clip.durationMs / 1000).toFixed(1) }}s</span>
+              </div>
+              <div class="clip-item-actions">
+                <button class="btn btn-small btn-secondary" @click="previewSound(clip.clipUrl)" :disabled="previewPlaying">{{ previewPlaying ? "⏳️" : "▶️" }}</button>
+                <button class="btn btn-small btn-danger" @click="modRemoveClip(clip.twitchUserId, clip.username)" :disabled="modLoading">🗑️ Remove</button>
               </div>
             </div>
-            <div v-if="modSuccessMsg" class="alert alert-success" style="margin-top:1rem">{{ modSuccessMsg }}</div>
           </div>
+          <div v-if="modSuccessMsg" class="alert alert-success" style="margin-top:1rem">{{ modSuccessMsg }}</div>
+        </div>
 
-          <!-- Info -->
-          <div class="info-section">
-            <h3>How It Works</h3>
-            <div class="info-grid">
-              <div class="info-card"><h4>🎫 Buy Slots</h4><p>Each <code>!buyentrance</code> costs 2,000 eggs and gives you one slot for a sound.</p></div>
-              <div class="info-card"><h4>🔍 Pick Sounds</h4><p>Search myinstants.com and fill your slots with sound effects.</p></div>
-              <div class="info-card"><h4>🎲 Random Each Stream</h4><p>Each stream, a random sound from your collection plays on your first chat message.</p></div>
-              <div class="info-card"><h4>🔒 No Duplicates</h4><p>Each sound can only be used by one person. Taken results are greyed out.</p></div>
-            </div>
+        <!-- Info -->
+        <div class="info-section">
+          <h3>How It Works</h3>
+          <div class="info-grid">
+            <div class="info-card"><h4>🎫 Buy Slots</h4><p>Each <code>!buyentrance</code> costs 2,000 eggs and gives you one slot for a sound.</p></div>
+            <div class="info-card"><h4>🔍 Pick Sounds</h4><p>Search myinstants.com and fill your slots with sound effects.</p></div>
+            <div class="info-card"><h4>🎲 Random Each Stream</h4><p>Each stream, a random sound from your collection plays on your first chat message.</p></div>
+            <div class="info-card"><h4>🔒 No Duplicates</h4><p>Each sound can only be used by one person. Taken results are greyed out.</p></div>
           </div>
         </div>
 
