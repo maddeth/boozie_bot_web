@@ -37,6 +37,8 @@ const modClips = ref([])
 const modLoading = ref(false)
 const modError = ref(null)
 const modSuccessMsg = ref(null)
+const previewPlaying = ref(false)
+let currentAudio = null
 
 async function loadAllClips() {
   modLoading.value = true
@@ -205,7 +207,16 @@ async function removeClip(clipId) {
 }
 
 function previewSound(url) {
-  new Audio(url).play().catch(err => { error.value = 'Could not play preview: ' + err.message })
+  if (previewPlaying.value) return
+  previewPlaying.value = true
+  if (currentAudio) { currentAudio.pause(); currentAudio = null }
+  currentAudio = new Audio(url)
+  currentAudio.addEventListener('ended', () => { previewPlaying.value = false; currentAudio = null })
+  currentAudio.addEventListener('error', () => { previewPlaying.value = false; currentAudio = null })
+  currentAudio.play().catch(err => {
+    previewPlaying.value = false; currentAudio = null
+    error.value = 'Could not play preview: ' + err.message
+  })
 }
 
 onMounted(() => {
@@ -259,7 +270,7 @@ watch(() => props.session, (newSession) => {
                   <span class="clip-item-duration">{{ (clip.durationMs / 1000).toFixed(1) }}s</span>
                 </div>
                 <div class="clip-item-actions">
-                  <button class="btn btn-small btn-secondary" @click="previewSound(clip.clipUrl)">▶️</button>
+                  <button class="btn btn-small btn-secondary" @click="previewSound(clip.clipUrl)" :disabled="previewPlaying">{{ previewPlaying ? "⏳️" : "▶️" }}</button>
                   <button class="btn btn-small btn-danger" @click="removeClip(clip.id)" :disabled="saving">🗑️</button>
                 </div>
               </div>
@@ -284,7 +295,7 @@ watch(() => props.session, (newSession) => {
                   <span class="result-name">{{ result.name }}</span>
                   <span v-if="result.taken" class="taken-badge">🔒 Taken</span>
                 </div>
-                <button v-if="!result.taken" class="btn btn-small btn-secondary" @click.stop="previewSound(result.clipUrl)">▶️</button>
+                <button v-if="!result.taken" class="btn btn-small btn-secondary" @click.stop="previewSound(result.clipUrl)" :disabled="previewPlaying">{{ previewPlaying ? "⏳️" : "▶️" }}</button>
               </div>
             </div>
             <div v-if="selectedResult && !selectedResult.taken" class="selected-card">
@@ -293,7 +304,7 @@ watch(() => props.session, (newSession) => {
               <div v-else-if="durationValid === true" class="validation-success">✅ Sound is valid ({{ (durationMs / 1000).toFixed(1) }}s)</div>
               <div v-else-if="durationValid === false" class="validation-error">❌ {{ durationError }}</div>
               <div class="form-actions">
-                <button class="btn btn-secondary" @click="previewSound(selectedResult.clipUrl)">▶️ Preview</button>
+                <button class="btn btn-secondary" @click="previewSound(selectedResult.clipUrl)" :disabled="previewPlaying">{{ previewPlaying ? "⏳️ Playing..." : "▶️ Preview" }}</button>
                 <button class="btn btn-primary" @click="addClip" :disabled="saving || durationValid !== true">
                   <span v-if="saving">Adding...</span><span v-else>💾 Add to Collection</span>
                 </button>
@@ -321,7 +332,7 @@ watch(() => props.session, (newSession) => {
                   <span class="clip-item-duration">{{ (clip.durationMs / 1000).toFixed(1) }}s</span>
                 </div>
                 <div class="clip-item-actions">
-                  <button class="btn btn-small btn-secondary" @click="previewSound(clip.clipUrl)">▶️</button>
+                  <button class="btn btn-small btn-secondary" @click="previewSound(clip.clipUrl)" :disabled="previewPlaying">{{ previewPlaying ? "⏳️" : "▶️" }}</button>
                   <button class="btn btn-small btn-danger" @click="modRemoveClip(clip.twitchUserId, clip.username)" :disabled="modLoading">🗑️ Remove</button>
                 </div>
               </div>
