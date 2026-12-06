@@ -2,43 +2,37 @@
 import { ref, onMounted, watch } from 'vue'
 
 const props = defineProps({
-  session: {
-    type: Object,
-    default: null
-  }
+  session: { type: Object, default: null }
 })
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://maddeth.com'
 
-// State
 const loading = ref(true)
 const saving = ref(false)
 const error = ref(null)
 const successMsg = ref(null)
 
 const unlocked = ref(false)
+const slots = ref(0)
 const clips = ref([])
 const maxDurationSec = ref(7)
 
-// Search state
 const searchQuery = ref('')
 const searchResults = ref([])
 const searching = ref(false)
 const searchError = ref(null)
 const selectedResult = ref(null)
 
-// Duration validation
 const validatingDuration = ref(false)
 const durationValid = ref(null)
 const durationError = ref(null)
 const durationMs = ref(0)
 
+const availableSlots = ref(0)
+
 async function getAuthHeaders() {
   if (!props.session) throw new Error('No active session')
-  return {
-    'Authorization': `Bearer ${props.session.access_token}`,
-    'Content-Type': 'application/json'
-  }
+  return { 'Authorization': `Bearer ${props.session.access_token}`, 'Content-Type': 'application/json' }
 }
 
 async function loadStatus() {
@@ -50,8 +44,10 @@ async function loadStatus() {
     if (!response.ok) throw new Error(`Failed to load status: ${response.statusText}`)
     const data = await response.json()
     unlocked.value = data.unlocked
-    maxDurationSec.value = data.maxDurationSec || 7
+    slots.value = data.slots || 0
     clips.value = data.clips || []
+    maxDurationSec.value = data.maxDurationSec || 7
+    availableSlots.value = slots.value - clips.value.length
   } catch (err) {
     console.error('Error loading entrance sound status:', err)
     error.value = err.message
@@ -68,7 +64,6 @@ async function searchSounds() {
   selectedResult.value = null
   durationValid.value = null
   durationError.value = null
-
   try {
     const headers = await getAuthHeaders()
     const response = await fetch(`${API_BASE}/api/entrance-sound/search?q=${encodeURIComponent(searchQuery.value)}`, { headers })
@@ -78,11 +73,8 @@ async function searchSounds() {
     }
     const data = await response.json()
     searchResults.value = data.results || []
-    if (searchResults.value.length === 0) {
-      searchError.value = 'No sounds found. Try a different search term.'
-    }
+    if (searchResults.value.length === 0) searchError.value = 'No sounds found. Try a different search term.'
   } catch (err) {
-    console.error('Search error:', err)
     searchError.value = err.message
   } finally {
     searching.value = false
@@ -94,7 +86,6 @@ async function selectSound(result) {
   selectedResult.value = result
   durationValid.value = null
   durationError.value = null
-
   validatingDuration.value = true
   try {
     const audio = new Audio()
@@ -125,16 +116,11 @@ async function addClip() {
   saving.value = true
   error.value = null
   successMsg.value = null
-
   try {
     const headers = await getAuthHeaders()
     const response = await fetch(`${API_BASE}/api/entrance-sound/clip`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        clipUrl: selectedResult.value.clipUrl,
-        durationMs: durationMs.value || maxDurationSec.value * 1000
-      })
+      method: 'POST', headers,
+      body: JSON.stringify({ clipUrl: selectedResult.value.clipUrl, durationMs: durationMs.value || maxDurationSec.value * 1000 })
     })
     if (!response.ok) {
       const data = await response.json().catch(() => ({}))
@@ -142,17 +128,15 @@ async function addClip() {
     }
     const data = await response.json()
     clips.value.push(data)
+    availableSlots.value = slots.value - clips.value.length
     successMsg.value = 'Sound added to your collection!'
     setTimeout(() => { successMsg.value = null }, 3000)
-    // Reset search
     selectedResult.value = null
     searchQuery.value = ''
     searchResults.value = []
     durationValid.value = null
     durationError.value = null
-    await loadStatus()
   } catch (err) {
-    console.error('Error saving clip:', err)
     error.value = err.message
   } finally {
     saving.value = false
@@ -164,15 +148,13 @@ async function removeClip(clipId) {
   error.value = null
   try {
     const headers = await getAuthHeaders()
-    const response = await fetch(`${API_BASE}/api/entrance-sound/clip?id=${clipId}`, {
-      method: 'DELETE', headers
-    })
+    const response = await fetch(`${API_BASE}/api/entrance-sound/clip?id=${clipId}`, { method: 'DELETE', headers })
     if (!response.ok) throw new Error(`Failed to remove: ${response.statusText}`)
     clips.value = clips.value.filter(c => c.id !== clipId)
+    availableSlots.value = slots.value - clips.value.length
     successMsg.value = 'Sound removed!'
     setTimeout(() => { successMsg.value = null }, 3000)
   } catch (err) {
-    console.error('Error removing clip:', err)
     error.value = err.message
   } finally {
     saving.value = false
@@ -180,16 +162,11 @@ async function removeClip(clipId) {
 }
 
 function previewSound(url) {
-  const audio = new Audio(url)
-  audio.play().catch(err => { error.value = 'Could not play preview: ' + err.message })
+  new Audio(url).play().catch(err => { error.value = 'Could not play preview: ' + err.message })
 }
 
-onMounted(() => {
-  if (props.session) loadStatus()
-})
-watch(() => props.session, (newSession) => {
-  if (newSession) loadStatus()
-})
+onMounted(() => { if (props.session) loadStatus() })
+watch(() => props.session, (newSession) => { if (newSession) loadStatus() })
 </script>
 
 <template>
@@ -197,26 +174,26 @@ watch(() => props.session, (newSession) => {
     <div class="container">
       <div class="page-header">
         <h1>🔊 Entrance Sounds</h1>
-        <p>Unlock a personal entrance sound that plays when you first chat in a stream!</p>
+        <p>Buy slots, pick sounds, and a random one plays each stream when you first chat!</p>
       </div>
 
       <div v-if="!session" class="loading-state"><p>Checking your session...</p></div>
       <div v-else-if="loading" class="loading-state"><p>Loading...</p></div>
 
       <div v-else>
-        <!-- Not unlocked -->
+        <!-- Not unlocked (no slots purchased) -->
         <div v-if="!unlocked" class="not-unlocked-card">
           <div class="lock-icon">🔒</div>
-          <h2>Entrance Sounds Not Unlocked</h2>
-          <p>Use the command <code>!buyentrance</code> in Maddeth's chat to unlock entrance sounds.</p>
-          <p class="hint">Cost: 2,000 eggs. Once unlocked, you can collect multiple sounds — a random one plays each stream!</p>
+          <h2>No Entrance Sound Slots</h2>
+          <p>Use <code>!buyentrance</code> in Maddeth's chat to buy your first slot (2,000 eggs).</p>
+          <p class="hint">Each slot lets you add one sound. Buy more slots, collect more sounds — a random one plays each stream!</p>
         </div>
 
-        <!-- Unlocked -->
+        <!-- Has slots -->
         <div v-else class="unlocked-content">
           <div class="status-banner">
             <span class="status-icon">✅</span>
-            <span>Entrance sounds unlocked! {{ clips.length > 0 ? `You have ${clips.length} sound${clips.length > 1 ? 's' : ''} — a random one plays each stream.` : 'Pick a sound below to get started.' }}</span>
+            <span>{{ slots }} slot{{ slots > 1 ? 's' : '' }} • {{ clips.length }} sound{{ clips.length !== 1 ? 's' : '' }} • {{ availableSlots }} available</span>
           </div>
 
           <!-- Saved sounds -->
@@ -236,24 +213,20 @@ watch(() => props.session, (newSession) => {
             </div>
           </div>
 
-          <!-- Search + Pick -->
-          <div class="search-card">
+          <!-- Search + Pick (only if slots available) -->
+          <div v-if="availableSlots > 0" class="search-card">
             <h3>{{ clips.length > 0 ? 'Add Another Sound' : 'Pick Your Entrance Sound' }}</h3>
-            <p class="form-hint">Search myinstants.com. Each stream, a random sound from your collection plays on your first chat message.</p>
-
+            <p class="form-hint">Search myinstants.com. You have {{ availableSlots }} available slot{{ availableSlots > 1 ? 's' : '' }}.</p>
             <div class="search-bar">
               <input v-model="searchQuery" type="text" placeholder="e.g. bruh, airhorn, rizz..." @keyup.enter="searchSounds" :disabled="searching" />
               <button class="btn btn-primary" @click="searchSounds" :disabled="searching || !searchQuery.trim()">
                 <span v-if="searching">Searching...</span><span v-else>🔍 Search</span>
               </button>
             </div>
-
             <div v-if="searchError" class="validation-error">{{ searchError }}</div>
-
             <div v-else-if="searchResults.length > 0" class="results-list">
-              <div v-for="(result, index) in searchResults" :key="index"
-                class="result-item" :class="{ selected: selectedResult === result, taken: result.taken }"
-                @click="selectSound(result)">
+              <div v-for="(result, index) in searchResults" :key="index" class="result-item"
+                :class="{ selected: selectedResult === result, taken: result.taken }" @click="selectSound(result)">
                 <div class="result-info">
                   <span class="result-name">{{ result.name }}</span>
                   <span v-if="result.taken" class="taken-badge">🔒 Taken</span>
@@ -261,12 +234,8 @@ watch(() => props.session, (newSession) => {
                 <button v-if="!result.taken" class="btn btn-small btn-secondary" @click.stop="previewSound(result.clipUrl)">▶️</button>
               </div>
             </div>
-
-            <!-- Selected sound -->
             <div v-if="selectedResult && !selectedResult.taken" class="selected-card">
-              <div class="selected-header">
-                <span>Selected: <strong>{{ selectedResult.name }}</strong></span>
-              </div>
+              <div class="selected-header"><span>Selected: <strong>{{ selectedResult.name }}</strong></span></div>
               <div v-if="validatingDuration" class="validation-info"><span class="spinner"></span> Checking duration...</div>
               <div v-else-if="durationValid === true" class="validation-success">✅ Sound is valid ({{ (durationMs / 1000).toFixed(1) }}s)</div>
               <div v-else-if="durationValid === false" class="validation-error">❌ {{ durationError }}</div>
@@ -279,13 +248,18 @@ watch(() => props.session, (newSession) => {
             </div>
           </div>
 
+          <!-- No slots available -->
+          <div v-else class="no-slots-card">
+            <p>No available slots! Use <code>!buyentrance</code> in chat to buy more.</p>
+          </div>
+
           <!-- Info -->
           <div class="info-section">
             <h3>How It Works</h3>
             <div class="info-grid">
-              <div class="info-card"><h4>🔍 Pick Sounds</h4><p>Search myinstants.com and add as many as you want to your collection.</p></div>
-              <div class="info-card"><h4>🎲 Random Each Stream</h4><p>Each stream, one sound from your collection is picked at random and plays on your first chat message.</p></div>
-              <div class="info-card"><h4>⏱️ Grace Period</h4><p>No sounds during the first 10 minutes of a stream — avoids intro chaos.</p></div>
+              <div class="info-card"><h4>🎫 Buy Slots</h4><p>Each <code>!buyentrance</code> costs 2,000 eggs and gives you one slot for a sound.</p></div>
+              <div class="info-card"><h4>🔍 Pick Sounds</h4><p>Search myinstants.com and fill your slots with sound effects.</p></div>
+              <div class="info-card"><h4>🎲 Random Each Stream</h4><p>Each stream, a random sound from your collection plays on your first chat message.</p></div>
               <div class="info-card"><h4>🔒 No Duplicates</h4><p>Each sound can only be used by one person. Taken results are greyed out.</p></div>
             </div>
           </div>
@@ -316,7 +290,7 @@ watch(() => props.session, (newSession) => {
 .unlocked-content { display: flex; flex-direction: column; gap: 1.5rem; }
 .status-banner { display: flex; align-items: center; gap: 0.75rem; padding: 1rem 1.5rem; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 10px; color: #10b981; font-weight: 500; }
 
-.clips-card, .search-card, .selected-card { background: linear-gradient(135deg, #1f2937 0%, #374151 100%); border: 1px solid rgba(75, 85, 99, 0.5); border-radius: 12px; padding: 1.5rem; }
+.clips-card, .search-card, .selected-card, .no-slots-card { background: linear-gradient(135deg, #1f2937 0%, #374151 100%); border: 1px solid rgba(75, 85, 99, 0.5); border-radius: 12px; padding: 1.5rem; }
 .clips-card h3, .search-card h3 { color: #a78bfa; margin: 0 0 1rem 0; font-size: 1.3rem; }
 
 .clips-list { display: flex; flex-direction: column; gap: 0.5rem; }
@@ -325,6 +299,10 @@ watch(() => props.session, (newSession) => {
 .clip-item-url { color: #d1d5db; font-size: 0.9rem; word-break: break-all; }
 .clip-item-duration { color: #9ca3af; font-size: 0.8rem; }
 .clip-item-actions { display: flex; gap: 0.5rem; }
+
+.no-slots-card { text-align: center; padding: 2rem; }
+.no-slots-card p { color: #9ca3af; }
+.no-slots-card code { background: rgba(167, 139, 250, 0.2); color: #a78bfa; padding: 2px 8px; border-radius: 4px; }
 
 .form-hint { color: #9ca3af; font-size: 0.9rem; margin: 0 0 1.5rem 0; }
 .search-bar { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; }
@@ -359,6 +337,7 @@ watch(() => props.session, (newSession) => {
 .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
 .info-card h4 { color: #d1d5db; margin: 0 0 0.5rem 0; font-size: 1rem; }
 .info-card p { color: #9ca3af; font-size: 0.85rem; line-height: 1.5; margin: 0; }
+.info-card code { background: rgba(167, 139, 250, 0.2); color: #a78bfa; padding: 1px 6px; border-radius: 3px; }
 
 .btn { padding: 0.75rem 1.5rem; border: none; border-radius: 8px; font-weight: 500; font-size: 0.95rem; cursor: pointer; transition: all 0.2s ease; }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
