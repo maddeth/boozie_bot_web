@@ -38,6 +38,50 @@ const modLoading = ref(false)
 const modError = ref(null)
 const modSuccessMsg = ref(null)
 const previewPlaying = ref(false)
+
+// Egg balance
+const eggCount = ref(null)
+const buyingSlot = ref(false)
+const buySuccessMsg = ref(null)
+const buyError = ref(null)
+
+async function loadEggs() {
+  try {
+    const headers = await getAuthHeaders()
+    const response = await fetch(`${API_BASE}/api/eggs/my-eggs`, { headers })
+    if (response.ok) {
+      const data = await response.json()
+      eggCount.value = data.eggs || 0
+    }
+  } catch (err) {
+    console.error('Failed to load eggs:', err)
+  }
+}
+
+async function buySlot() {
+  buyingSlot.value = true
+  buyError.value = null
+  buySuccessMsg.value = null
+  try {
+    const headers = await getAuthHeaders()
+    const response = await fetch(`${API_BASE}/api/entrance-sound/buy-slot`, {
+      method: 'POST', headers
+    })
+    const data = await response.json()
+    if (!response.ok) {
+      throw new Error(data.error || 'Failed to buy slot')
+    }
+    slots.value = data.slots
+    availableSlots.value = slots.value - clips.value.length
+    eggCount.value = data.eggs
+    buySuccessMsg.value = data.message
+    setTimeout(() => { buySuccessMsg.value = null }, 3000)
+  } catch (err) {
+    buyError.value = err.message
+  } finally {
+    buyingSlot.value = false
+  }
+}
 let currentAudio = null
 
 async function loadAllClips() {
@@ -222,6 +266,7 @@ function previewSound(url) {
 onMounted(() => {
   if (props.session) {
     loadStatus()
+    loadEggs()
     loadUserRole().then(() => { if (isModerator.value) loadAllClips() })
   }
 })
@@ -259,6 +304,24 @@ watch(() => props.session, (newSession) => {
             <span class="status-icon">✅</span>
             <span>{{ slots }} slot{{ slots > 1 ? 's' : '' }} • {{ clips.length }} sound{{ clips.length !== 1 ? 's' : '' }} • {{ availableSlots }} available</span>
           </div>
+
+          <!-- Egg count + Buy slot -->
+          <div class="egg-bar">
+            <div v-if="eggCount !== null" class="egg-count">
+              <span class="egg-icon">🥚</span>
+              <span class="egg-amount">{{ eggCount.toLocaleString() }}</span>
+            </div>
+            <button
+              class="btn btn-primary buy-btn"
+              @click="buySlot"
+              :disabled="buyingSlot || eggCount === null || (eggCount < 2000)"
+            >
+              <span v-if="buyingSlot">Buying...</span>
+              <span v-else>🎫 Buy Slot (2,000 🥚)</span>
+            </button>
+          </div>
+          <div v-if="buySuccessMsg" class="alert alert-success" style="margin-top:0.5rem">{{ buySuccessMsg }}</div>
+          <div v-if="buyError" class="alert alert-error" style="margin-top:0.5rem">{{ buyError }}</div>
 
           <!-- Saved sounds -->
           <div v-if="clips.length > 0" class="clips-card">
@@ -376,6 +439,12 @@ watch(() => props.session, (newSession) => {
 
 .unlocked-content { display: flex; flex-direction: column; gap: 1.5rem; }
 .status-banner { display: flex; align-items: center; gap: 0.75rem; padding: 1rem 1.5rem; background: rgba(16, 185, 129, 0.1); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 10px; color: #10b981; font-weight: 500; }
+
+.egg-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.5rem; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.2); border-radius: 10px; }
+.egg-count { display: flex; align-items: center; gap: 0.5rem; }
+.egg-icon { font-size: 1.5rem; }
+.egg-amount { color: #f59e0b; font-weight: 700; font-size: 1.2rem; }
+.buy-btn { white-space: nowrap; }
 
 .clips-card, .search-card, .selected-card, .no-slots-card { background: linear-gradient(135deg, #1f2937 0%, #374151 100%); border: 1px solid rgba(75, 85, 99, 0.5); border-radius: 12px; padding: 1.5rem; }
 .clips-card h3, .search-card h3 { color: #a78bfa; margin: 0 0 1rem 0; font-size: 1.3rem; }
