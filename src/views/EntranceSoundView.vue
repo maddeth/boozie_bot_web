@@ -1,6 +1,5 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue'
-import { supabase } from '../supabase.js'
 
 const props = defineProps({
   session: {
@@ -30,14 +29,9 @@ const durationError = ref(null)
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://maddeth.com'
 
 async function getAuthHeaders() {
-  let session = props.session
-  if (!session) {
-    const { data } = await supabase.auth.getSession()
-    session = data.session
-  }
-  if (!session) throw new Error('No active session')
+  if (!props.session) throw new Error('No active session')
   return {
-    'Authorization': `Bearer ${session.access_token}`,
+    'Authorization': `Bearer ${props.session.access_token}`,
     'Content-Type': 'application/json'
   }
 }
@@ -197,12 +191,14 @@ function previewClip() {
   }
 }
 
-// Only load when session is available (matches EggDisplay pattern)
+// Only load when session becomes available (matches EggDisplay pattern)
+// Do NOT use immediate: true — that fires before App.vue has initialized
+// the Supabase auth client, causing a Navigator LockManager lock error.
 watch(() => props.session, (newSession) => {
   if (newSession) {
     loadStatus()
   }
-}, { immediate: true })
+})
 </script>
 
 <template>
