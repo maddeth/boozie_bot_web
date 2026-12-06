@@ -6,6 +6,7 @@ import Alerts from '../views/AlertsView.vue'
 import Moderator from '../views/ModeratorView.vue'
 import Eggs from '../views/EggsView.vue'
 import Spotify from '../views/SpotifyView.vue'
+import EntranceSound from '../views/EntranceSoundView.vue'
 
 const routes = [
   { path: '/', name: 'Home', component: Home },
@@ -15,6 +16,7 @@ const routes = [
   { path: '/moderator', name: 'Moderator', component: Moderator },
   { path: '/eggs', name: 'Eggs', component: Eggs },
   { path: '/spotify', name: 'Spotify', component: Spotify },
+  { path: '/entrance-sound', name: 'EntranceSound', component: EntranceSound },
 ]
 
 const router = createRouter({
