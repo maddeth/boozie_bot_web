@@ -30,6 +30,49 @@ const durationMs = ref(0)
 
 const availableSlots = ref(0)
 
+// Moderator state
+import { useUserRole } from '../composables/useUserRole.js'
+const { isModerator, loadUserRole } = useUserRole()
+const modClips = ref([])
+const modLoading = ref(false)
+const modError = ref(null)
+const modSuccessMsg = ref(null)
+
+async function loadAllClips() {
+  modLoading.value = true
+  modError.value = null
+  try {
+    const headers = await getAuthHeaders()
+    const response = await fetch(`${API_BASE}/api/entrance-sound/all`, { headers })
+    if (!response.ok) throw new Error(`Failed to load clips: ${response.statusText}`)
+    const data = await response.json()
+    modClips.value = data.clips || []
+  } catch (err) {
+    modError.value = err.message
+  } finally {
+    modLoading.value = false
+  }
+}
+
+async function modRemoveClip(twitchUserId, username) {
+  modLoading.value = true
+  modError.value = null
+  modSuccessMsg.value = null
+  try {
+    const headers = await getAuthHeaders()
+    const response = await fetch(`${API_BASE}/api/entrance-sound/mod/clip?twitchUserId=${twitchUserId}`, { method: 'DELETE', headers })
+    if (!response.ok) throw new Error(`Failed to remove: ${response.statusText}`)
+    const data = await response.json()
+    modClips.value = modClips.value.filter(c => c.twitchUserId !== twitchUserId)
+    modSuccessMsg.value = `Removed ${data.removed} clip(s) from ${username}. Slots preserved.`
+    setTimeout(() => { modSuccessMsg.value = null }, 4000)
+  } catch (err) {
+    modError.value = err.message
+  } finally {
+    modLoading.value = false
+  }
+}
+
 async function getAuthHeaders() {
   if (!props.session) throw new Error('No active session')
   return { 'Authorization': `Bearer ${props.session.access_token}`, 'Content-Type': 'application/json' }
@@ -165,8 +208,18 @@ function previewSound(url) {
   new Audio(url).play().catch(err => { error.value = 'Could not play preview: ' + err.message })
 }
 
-onMounted(() => { if (props.session) loadStatus() })
-watch(() => props.session, (newSession) => { if (newSession) loadStatus() })
+onMounted(() => {
+  if (props.session) {
+    loadStatus()
+    loadUserRole().then(() => { if (isModerator.value) loadAllClips() })
+  }
+})
+watch(() => props.session, (newSession) => {
+  if (newSession) {
+    loadStatus()
+    loadUserRole().then(() => { if (isModerator.value) loadAllClips() })
+  }
+})
 </script>
 
 <template>
@@ -253,6 +306,29 @@ watch(() => props.session, (newSession) => { if (newSession) loadStatus() })
             <p>No available slots! Use <code>!buyentrance</code> in chat to buy more.</p>
           </div>
 
+          <!-- Moderator clip management -->
+          <div v-if="isModerator" class="mod-section">
+            <h3>🛡️ Moderator: Manage Entrance Sounds</h3>
+            <p class="form-hint">Remove offensive clips. User slots are preserved.</p>
+            <div v-if="modLoading" class="loading-state"><p>Loading...</p></div>
+            <div v-else-if="modError" class="validation-error">{{ modError }}</div>
+            <div v-else-if="modClips.length === 0" class="no-slots-card"><p>No clips to manage.</p></div>
+            <div v-else class="clips-list">
+              <div v-for="clip in modClips" :key="clip.id" class="clip-item mod-item">
+                <div class="clip-item-info">
+                  <span class="clip-item-user">{{ clip.username }}</span>
+                  <span class="clip-item-url">{{ clip.clipUrl }}</span>
+                  <span class="clip-item-duration">{{ (clip.durationMs / 1000).toFixed(1) }}s</span>
+                </div>
+                <div class="clip-item-actions">
+                  <button class="btn btn-small btn-secondary" @click="previewSound(clip.clipUrl)">▶️</button>
+                  <button class="btn btn-small btn-danger" @click="modRemoveClip(clip.twitchUserId, clip.username)" :disabled="modLoading">🗑️ Remove</button>
+                </div>
+              </div>
+            </div>
+            <div v-if="modSuccessMsg" class="alert alert-success" style="margin-top:1rem">{{ modSuccessMsg }}</div>
+          </div>
+
           <!-- Info -->
           <div class="info-section">
             <h3>How It Works</h3>
@@ -332,6 +408,10 @@ watch(() => props.session, (newSession) => { if (newSession) loadStatus() })
 
 .form-actions { display: flex; gap: 0.75rem; margin-top: 1rem; }
 
+.mod-section { padding: 1.5rem; background: rgba(239, 68, 68, 0.05); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 12px; margin-top: 1.5rem; }
+.mod-section h3 { color: #f87171; margin: 0 0 0.5rem 0; font-size: 1.2rem; }
+.mod-item { border-left: 3px solid rgba(239, 68, 68, 0.3); }
+.clip-item-user { color: #f87171; font-weight: 600; font-size: 0.95rem; }
 .info-section { padding: 1.5rem; background: rgba(31, 41, 55, 0.4); border-radius: 12px; }
 .info-section h3 { color: #a78bfa; margin: 0 0 1rem 0; }
 .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
