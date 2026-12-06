@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, onMounted } from 'vue'
 
 const props = defineProps({
   session: {
@@ -198,7 +198,12 @@ function previewSound(url) {
   })
 }
 
-// Load when session becomes available (NOT immediate — matches EggDisplay pattern)
+// Load on mount if session is already set (SPA navigation from another page),
+// or via watch when session becomes available (direct page load).
+onMounted(() => {
+  if (props.session) loadStatus()
+})
+
 watch(() => props.session, (newSession) => {
   if (newSession) loadStatus()
 })
