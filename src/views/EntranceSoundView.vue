@@ -211,7 +211,14 @@ watch(() => props.session, (newSession) => {
         </p>
       </div>
 
-      <div v-if="loading" class="loading-state">
+      <!-- Gate everything behind session — App.vue may render this view
+           before auth has completed (it's in publicRoutes to avoid the
+           Supabase LockManager race). Show a placeholder until session arrives. -->
+      <div v-if="!session" class="loading-state">
+        <p>Checking your session...</p>
+      </div>
+
+      <div v-else-if="loading" class="loading-state">
         <p>Loading...</p>
       </div>
 
