@@ -27,6 +27,10 @@ const showFooter = computed(() => !overlayRoutes.includes(route.name))
 onMounted(() => {
   supabase.auth.getSession().then(({ data }) => {
     session.value = data.session
+  }).catch(() => {
+    // Navigator LockManager race on direct page loads — Supabase's
+    // internal auto-refresh contends with getSession(). The error is
+    // harmless; onAuthStateChange below will set the session anyway.
   })
 
   supabase.auth.onAuthStateChange((_, _session) => {
