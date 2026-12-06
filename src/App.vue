@@ -10,7 +10,7 @@ const session = ref()
 const route = useRoute()
 
 // Define public routes that don't require authentication
-const publicRoutes = ['Alerts', 'Eggs', 'Spotify', 'EntranceSound']
+const publicRoutes = ['Alerts', 'Eggs', 'Spotify']
 
 // Check if current route is public
 const isPublicRoute = computed(() => publicRoutes.includes(route.name))
