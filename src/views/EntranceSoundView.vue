@@ -1,6 +1,13 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
 import { supabase } from '../supabase.js'
+
+const props = defineProps({
+  session: {
+    type: Object,
+    default: null
+  }
+})
 
 const loading = ref(true)
 const saving = ref(false)
@@ -10,7 +17,6 @@ const successMsg = ref(null)
 const unlocked = ref(false)
 const clip = ref(null)
 const maxDurationSec = ref(7)
-const userRole = ref(null)
 
 // Form state
 const clipUrl = ref('')
@@ -21,11 +27,17 @@ const validatingDuration = ref(false)
 const durationValid = ref(null)
 const durationError = ref(null)
 
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://maddeth.com'
+
 async function getAuthHeaders() {
-  const session = await supabase.auth.getSession()
-  if (!session.data.session) throw new Error('No active session')
+  let session = props.session
+  if (!session) {
+    const { data } = await supabase.auth.getSession()
+    session = data.session
+  }
+  if (!session) throw new Error('No active session')
   return {
-    'Authorization': `Bearer ${session.data.session.access_token}`,
+    'Authorization': `Bearer ${session.access_token}`,
     'Content-Type': 'application/json'
   }
 }
@@ -35,7 +47,7 @@ async function loadStatus() {
   error.value = null
   try {
     const headers = await getAuthHeaders()
-    const response = await fetch('https://maddeth.com/api/entrance-sound/status', {
+    const response = await fetch(`${API_BASE}/api/entrance-sound/status`, {
       headers
     })
     if (!response.ok) throw new Error(`Failed to load status: ${response.statusText}`)
@@ -118,7 +130,7 @@ async function saveClip() {
     }
 
     const headers = await getAuthHeaders()
-    const response = await fetch('https://maddeth.com/api/entrance-sound/clip', {
+    const response = await fetch(`${API_BASE}/api/entrance-sound/clip`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -151,7 +163,7 @@ async function deleteClip() {
 
   try {
     const headers = await getAuthHeaders()
-    const response = await fetch('https://maddeth.com/api/entrance-sound/clip', {
+    const response = await fetch(`${API_BASE}/api/entrance-sound/clip`, {
       method: 'DELETE',
       headers
     })
@@ -185,9 +197,12 @@ function previewClip() {
   }
 }
 
-onMounted(() => {
-  loadStatus()
-})
+// Only load when session is available (matches EggDisplay pattern)
+watch(() => props.session, (newSession) => {
+  if (newSession) {
+    loadStatus()
+  }
+}, { immediate: true })
 </script>
 
 <template>
